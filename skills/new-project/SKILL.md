@@ -58,7 +58,7 @@ does not need it.
 `conventions/core.md` yourself. The layering, the entity-directory rule and the build model are not
 obvious from the file tree, and several rules exist because the toolchain caught the alternative.
 
-## 6. Verify on the empty project
+## 6. Verify before any feature code exists
 
 ```bash
 pnpm install     # also installs the husky hooks
@@ -66,11 +66,57 @@ pnpm run audit   # typecheck + biome + fallow
 pnpm test
 ```
 
-Both must be green **before** any feature code exists. If they are not, a step in the README
-checklist was missed — fix that instead of building on top of it. A red gate on an empty project
-only gets harder to read once real code lands.
+Both must be green. If they are not, a step in the README checklist was missed — fix that instead of
+building on top of it. A red gate only gets harder to read once real code lands.
 
-## 7. First commit
+Two failures are expected on the way there, and both are the checklist working rather than
+something broken:
+
+- **fallow reports dead dependencies and exports.** The example was their only consumer. Remove
+  exactly what it names — from the manifests, the `catalog:`, and the source — and run it again
+  until it is quiet. Do not work from a remembered list; what dies depends on which packages were
+  kept.
+- **`vitest` exits non-zero because there are no test files.** Deleting the example took the tests
+  with it. Write the first real test, as the checklist says. **Do not add `--passWithNoTests`** —
+  that turns the gate green by making it stop checking, which is the opposite of what it is for.
+
+## 7. Run it where the person asking can reach it
+
+`pnpm dev` starts the service on `:3000` and Vite on `:5173`. By default Vite binds to `localhost`,
+which is useless to anyone who is not sitting at that machine — including the person who asked you,
+whenever you are working over SSH or in a container.
+
+Bind to the machine's LAN address instead, once, in `apps/<web>/vite.config.ts`:
+
+```ts
+export default defineConfig({
+  plugins: [react()],
+  server: {
+    host: true, // all interfaces, so the LAN address resolves
+    proxy: {
+      // leave the existing proxy untouched
+    },
+  },
+});
+```
+
+Then `pnpm dev` prints both a **Local** and a **Network** URL. **Report the Network one**
+(`http://<lan-ip>:5173`) — the local one will not open for them.
+
+Only that port has to be reachable. The browser never talks to the service directly: it calls
+`/api/*` on the Vite dev server, which proxies to `localhost:3000` on its own machine.
+
+If the network makes this impossible, say so and offer the fallback rather than reporting a URL
+that cannot be opened:
+
+```bash
+ssh -L 5173:localhost:5173 user@host
+```
+
+> This exposes a dev server to everyone on the network. Fine on a trusted LAN; do not do it on
+> shared or public Wi-Fi.
+
+## 8. First commit
 
 commitlint runs on a husky `commit-msg` hook, so the message must be a Conventional Commit:
 
